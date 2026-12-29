@@ -36,6 +36,17 @@ This project aligns with research in **urban air quality modeling** and **popula
 
 ---
 
+## Phase 1 — Historical data for AI
+
+The opt-in historical backfill uses OpenAQ hourly sensor data and Open-Meteo
+ERA5 reanalysis, with separate DuckDB tables and a UTC-aligned SQL view.
+See [Phase 1 guide (Greek)](docs/PHASE1.md) for the pilot, quality checks,
+known limits, and tests. Existing live dashboard and pipeline commands remain.
+
+**Important:** the current project-specific category thresholds are not a
+verified implementation of the official current European Air Quality Index.
+Exposure is a simulated concentration estimate, not individual health risk.
+
 ## Scientific Methods
 
 ### Inverse Distance Weighting (IDW)
@@ -52,7 +63,7 @@ This method is standard in environmental science for spatial interpolation of ai
 All spatial distances are computed using the Haversine formula, which accounts for the curvature of the Earth.
 
 ### EU Air Quality Index (AQI)
-Measurements are classified using official **European Environment Agency (EEA)** thresholds for PM2.5, PM10, NO2, O3, and CO.
+Measurements are classified using legacy project-specific thresholds for PM2.5, PM10, NO2, O3, and CO. These are not verified against the current EEA index.
 
 ---
 
@@ -145,7 +156,7 @@ streamlit run dashboard/app.py
 
 ---
 
-## AQI Classification (EU EEA Thresholds)
+## Legacy project classification thresholds (illustrative)
 
 | Category | PM2.5 | PM10 | NO2 |
 |----------|-------|------|-----|
@@ -180,3 +191,4 @@ streamlit run dashboard/app.py
   Interested in environmental informatics, spatiotemporal data engineering, and scientific computing applications.  
   
   [GitHub](https://github.com/AlexandrosK95)
+

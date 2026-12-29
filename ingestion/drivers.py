@@ -1,6 +1,7 @@
 import pandas as pd
 import numpy as np
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 import random
 import logging
 import sys
@@ -67,7 +68,9 @@ def simulate_driver_route(driver, num_stops=10):
        current_lat = driver["start_lat"]
        current_lon= driver["start_lon"]
 
-       now = datetime.utcnow().replace(hour = driver["shift_start"], minute=0, second=0)
+       now = datetime.now(ZoneInfo("Europe/Athens")).replace(
+           hour=driver["shift_start"], minute=0, second=0, microsecond=0
+       ).astimezone(timezone.utc)
 
        shift_duration = (driver["shift_end"] - driver["shift_start"])*60
        timer_per_stop = shift_duration//num_stops

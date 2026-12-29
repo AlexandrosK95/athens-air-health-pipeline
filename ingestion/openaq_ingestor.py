@@ -64,7 +64,7 @@ def fetch_stations():
             logger.warning(f"Missing field {e} in station data - Skipping.")
             continue
 
-    df = pd.DataFrame(stations)
+    df = pd.DataFrame(stations, columns=["station_id", "station_name", "latitude", "longitude"])
      # Αφαιρούμε σταθμούς με ίδιες συντεταγμένες
     df = df.drop_duplicates(subset=["latitude","longitude"])
     return df
@@ -158,3 +158,4 @@ def run_ingestion():
 if __name__ == "__main__": 
     df = run_ingestion()
     print(df)
+
