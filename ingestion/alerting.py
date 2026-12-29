@@ -11,6 +11,7 @@ from storage.database import get_connection
 from pathlib import Path
 import logging
 from dotenv import load_dotenv
+from transform.transforms import classify_aqi
 
 load_dotenv(Path(__file__).parent.parent / ".env")
 logging.basicConfig(level=logging.INFO)
@@ -91,15 +92,16 @@ def check_and_send_hazardous_alerts():
             de.longitude,
             de.timestamp,
             de.exposure_value,
-            de.pollutant
+            de.pollutant, de.unit
          FROM mart_driver_exposure de
          JOIN dim_drivers dd ON de.driver_id = dd.driver_id
-         JOIN mart_aqi_classifications mac ON de.pollutant = mac.pollutant
-         WHERE mac.aqi_class IN ('very_poor', 'hazardous')
          ORDER BY de.exposure_value DESC""").df()
 
     con.close()
 
+    if not df.empty:
+        df = df[df.apply(lambda r: classify_aqi(r["pollutant"], r["exposure_value"],
+                                               r["unit"]) in ("very_poor", "hazardous"), axis=1)]
     if df.empty:
         logging.warning("No hazardous exposure found - no alert needed.")
         return
@@ -118,8 +120,8 @@ def check_and_send_hazardous_alerts():
 
     html_body = f"""
     <html><body>
-    <h2 style = "color:red;"> Hazardous Air Quality Alert!</h2>
-    <p> Οι παρακάτω οδηγοί έχουν εκτεθεί σε επικίνδυνα επίπεδα ρύπανσης:</p>
+    <h2 style = "color:red;"> High estimated concentration (project thresholds)</h2>
+    <p> Εκτιμώμενες συγκεντρώσεις για συνθετικές διαδρομές (µg/m³):</p>
     <table border="1" cellpadding="5">
          <tr>
              <th>Οδηγός</th>
@@ -129,12 +131,12 @@ def check_and_send_hazardous_alerts():
          </tr>
          {rows}
     </table>
-    <p> Παρακαλώ αποφύγετε τις περιοχές υψηλής ρύπανσης!</p>
+    <p>Simulation only — not a health warning.</p>
     </body></html>
     """
 
     send_email(
-        subject = f"⚠️ Hazardous AQ Alert - {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}",
+        subject = f"Estimated concentration alert (simulation) - {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}",
         html_body=html_body
     )
 
@@ -195,7 +197,7 @@ def send_daily_report():
     """
 
     send_email(
-        subject = f"Daily Driver Exposure Report - {datetime.utcnow().strftime('%Y-%m-%d')}",
+        subject = f"Simulated Driver Exposure — Summary - {datetime.utcnow().strftime('%Y-%m-%d')}",
         html_body=html_body
     )
 
@@ -257,7 +259,7 @@ def send_monthly_report():
     """
 
     send_email(
-        subject = f"Monthly Driver Exposure Report - {datetime.utcnow().strftime('%Y-%m-%d')}",
+        subject = f"Simulated Driver Exposure — Pollutant Summary - {datetime.utcnow().strftime('%Y-%m-%d')}",
         html_body=html_body
     )
 
@@ -265,11 +267,6 @@ def send_monthly_report():
 
 
 if __name__ == "__main__":
-    print(f"EMAIL_SENDER: {EMAIL_SENDER}")
-    print(f"EMAIL_PASSWORD: {EMAIL_PASSWORD}")
-    print(f"EMAIL_RECEIVER: {EMAIL_RECEIVER}")
-    print(f"SMTP_USERNAME: {SMTP_USERNAME}")
-    print(f"MAILTRAP_TOKEN: {os.getenv('MAILTRAP_TOKEN')}")
 
     print("Testing alerting system...")
 

@@ -5,11 +5,12 @@ import pandas as pd
 import duckdb
 from storage.database import get_connection
 import logging
+from transform.data_quality import mass_ug
 
 logging.basicConfig(level = logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Επίσημα όρια ποιότητας αέρα της Ευρωπαϊκής Υπηρεσίας Περιβάλλοντος (EEA)
+# Legacy project thresholds (not the official current EEA index).
 EU_THRESHOLDS = {
     "pm25"  : {"good" : 10, "moderate" : 20, "poor" : 25, "very_poor" : 50},
     "pm10"  : {"good" : 20, "moderate" : 40, "poor" : 50, "very_poor" : 100},
@@ -18,15 +19,22 @@ EU_THRESHOLDS = {
     "co"  : {"good" : 4, "moderate" : 7, "poor" : 10, "very_poor" : 30},
 }
 
-def classify_aqi(pollutant, value):
+def classify_aqi(pollutant, value, unit="µg/m³"):
     """
     Κατατάσσει μια μέτρηση σε κατηγορία ποιότητας αέρα
-    βάσει των επίσημων EU ορίων.
+    βάσει των ενδεικτικών ορίων του project (όχι επίσημος τρέχων EEA AQI).
     Επιστρέφει: good, moderate, poor, very_poor, hazardous, unknown
     """
     if pollutant not in EU_THRESHOLDS:
         return "unknown"
     
+    try:
+        value = mass_ug(value, unit)
+    except (TypeError, ValueError, OverflowError):
+        return "unknown"
+    # Legacy CO thresholds were defined in mg/m³; other pollutants in µg/m³.
+    if pollutant == "co":
+        value /= 1000
     t = EU_THRESHOLDS[pollutant]
 
     # Ελέγχουμε από το καλύτερο προς το χειρότερο
@@ -68,11 +76,11 @@ def compute_aqi_classifications():
     # Αν η βάση είναι άδεια, επιστρέφουμε κενό DataFrame
     if df.empty:
         logging.warning(f"No AQ data found in database")
-        return df
+        return df.assign(aqi_class=pd.Series(dtype="str"))
     
     # Εφαρμόζουμε classify_aqi σε κάθε γραμμή του DataFrame
     df["aqi_class"] = df.apply(
-        lambda row: classify_aqi(row["pollutant"], row["value"]), axis = 1
+        lambda row: classify_aqi(row["pollutant"], row["value"], row["unit"]), axis = 1
     )
 
     logger.info(f"Classified {len(df)} AQ readings")

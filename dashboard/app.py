@@ -15,7 +15,7 @@ st.set_page_config(
 )
 
 st.title("🌍 Athens Air Quality & Urban Health Dashboard")
-st.markdown("Real time air quality monitoring across Athens & Piraeus")
+st.markdown("Latest collected air quality data across Athens & Piraeus (project-specific categories)")
 
 # Χρώματα ανά κατηγορία AQI — χρησιμοποιείται σε γράφημα και χάρτη
 color_map = {
@@ -23,7 +23,8 @@ color_map = {
     "moderate" : "#f1c40f",
     "poor" : "#e67e22",
     "very_poor" : "#e74c3c",
-    "hazardous" : "#8e44ad"
+    "hazardous" : "#8e44ad",
+    "unknown": "#808080"
 }
 
 # Σειρά σοβαρότητας για εύρεση χειρότερης κατηγορίας ανά σταθμό
@@ -40,6 +41,7 @@ def load_data():
     aqi_df = con.execute("SELECT * FROM mart_aqi_classifications").df()
     weather_df = con.execute("SELECT * FROM fact_weather ORDER BY timestamp DESC LIMIT 96").df()
     stations_df = con.execute("SELECT * FROM dim_stations").df()
+    con.close()
     return aqi_df, weather_df, stations_df
 
 aqi_df, weather_df, stations_df = load_data()
@@ -92,10 +94,12 @@ st.plotly_chart(fix, use_container_width = True)
 st.subheader("Station Map")
 
 def get_worst_class(classes):
-    return max(classes, key = lambda c: SEVERITY.index(c))
+    known = [c for c in classes if c in SEVERITY]
+    return max(known, key=SEVERITY.index) if known else "unknown"
 
 # Παίρνουμε μία γραμμή ανά σταθμό με τη χειρότερη κατηγορία του
-station_latest = aqi_df.groupby("station_id").agg(
+station_latest = (aqi_df.sort_values("timestamp")
+    .drop_duplicates(["station_id", "pollutant"], keep="last")).groupby("station_id").agg(
     station_name = ("station_name", "first"),
     latitude = ("latitude", "first"),
     longitude = ("longitude", "first"),
@@ -112,7 +116,7 @@ for _,row in station_latest.iterrows():
        location = [row["latitude"], row["longitude"]],
        popup = f"{row['station_name']} : {row['worst_class']}",
        color = color,
-       radious = 8,
+       radius = 8,
        fill = True,
        fillColor = color,
        fillOpacity = 0.7
@@ -129,7 +133,7 @@ col1, col2 = st.columns(2)
 with col1:
     # Γράφημα θερμοκρασίας για Αθήνα και Πειραιά
     fig_temp = px.line(
-        weather_df,
+        weather_df.sort_values("timestamp"),
         x = "timestamp",
         y = "temperature_2m",
         color = "location",
@@ -140,10 +144,11 @@ with col1:
 with col2:
     # Γράφημα σχετικής υγρασίας για Αθήνα και Πειραιά
     fig_humidity = px.line(
-        weather_df,
+        weather_df.sort_values("timestamp"),
         x = "timestamp",
         y = "relative_humidity_2m",
         color = "location",
         title = "Relative Humidity (%)"
     )
     st.plotly_chart(fig_humidity, use_container_width = True)
+
